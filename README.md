@@ -63,7 +63,7 @@ $env:VICTORY_NAN_SCRUB = '1'
 .\target\diag\victory.exe shaders D:\Path\To\YourDump
 
 # Launch 720p Series S + DLSS Quality (add -FrameGen 2x for 2x DLSS FG):
-.\scripts\play-minivi.ps1 -Exe 'D:\Path\To\YourDump\game_scarlett_master.exe' -Preset balanced-720p -Dlss quality
+.\scripts\play-minivi.ps1 -Exe 'D:\Path\To\YourDump\game.exe' -Preset balanced-720p -Dlss quality
 ```
 
 ---
