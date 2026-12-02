@@ -75,9 +75,24 @@ Les scènes ne sont pas strictement identiques d'un lancement à l'autre (`1062`
 - Décision : aucun de ces réglages n'est intégré. A, B et D sont des régressions ou des non-gains mesurés ; C n'est pas encore assez sûr (textures refusées) et doit être confirmé par deux passes appariées dans la même session (référence puis `80`) avec contrôle visuel.
 - Avertissement VRAM : la carte reste au-dessus de la ligne de room (`6341 MB` en usage pour un budget de `5187 MB`) ; toute baisse de `VICTORY_TEXTURE_ROOM_PERCENT` augmente les refus de copies hôte.
 
+#### Série 10h39–10h49 : presets et mip cap (2026-12-02)
+
+Médianes des frames chargées (`draws >= 1000`) ; scènes comparables mais pas identiques :
+
+| Run | Réglage | fps / ms | GPU | Copy-back | DLSS | Carte |
+|---|---|---|---|---|---|---|
+| `10-39-42` | référence `quality`, 1280×720, mip 1024 | `4,0 / 252,1 ms` (n=25) | `129,4 ms` | `81,5 ms / 30,6 MB` | 0 succès, 560 échecs | `7119 MB` |
+| `10-45-19` | `-Preset perf-540p` sans `-Dlss` → `performance`, **960×540** mesuré | `4,2 / 242,0 ms` (n=15) | `94,2 ms` (−27 %) | `95,0 ms / 28,7 MB` | 0 succès, 362 échecs | `7202 MB` |
+| `10-49-29` | `quality` + `VICTORY_LEVELS_MAX_DIM=512` | `3,8 / 263,2 ms` (n=13) | `118,9 ms` | `107,1 ms / 30,9 MB` | 0 succès, 305 échecs | `7063 MB` |
+
+- Le correctif du lanceur est vérifié : `mode="performance"` et `first upscale dispatch render=[960, 540]`. La scène à 0,5 réduit bien le GPU de `129 → 94 ms`, mais le fps total reste ~4 : préparation `115–134 ms` et copy-back `81–107 ms` absorbent le gain. Le preset reste optionnel, pas un défaut.
+- Mip `512` : seulement `7119 → 7063 MB` (−56 Mo) et `3,8 fps` ; textures > 512 px floutées. **Rejeté**, non intégré.
+- Goulot désormais mesuré : le thread de soumission passe `84–152 ms/frame` à « waiting for flights », la carte est occupée à `92–98 %`.
+- L'utilisateur confirme que la scène 3D bouge (avec latence/ralenti) : pas de plan figé malgré les upscalings échoués.
+
 #### DLSS Super Resolution n'upscale pas : `out of VRAM` (2026-12-02)
 
-- Dans les cinq runs, `DLSS per frame` finit à `0.00 upscalings by DLSS, 1.00 failed, 0.00 left to the title's FidelityFX` : après environ 260 s, chaque `slEvaluateFeature` rend `out of VRAM (39)` (`2 054` occurrences dans le run de référence, `10 404` dans l'essai B). Seules `2` upscalings ont réussi dans tout le run de référence.
+- Dans les huit runs, `DLSS per frame` finit à `0.00 upscalings by DLSS, 1.00 failed, 0.00 left to the title's FidelityFX` : l'échec arrive dès le **premier** upscaling (`id=1`) dans les trois derniers runs, avec `slEvaluateFeature: out of VRAM (39)` (`560`, `362` et `305` échecs). `2 054` occurrences de l'erreur VRAM dans le run de référence de 07h53, `10 404` dans l'essai B. Au premier essai du run `10-39-42`, la carte était déjà à `5646 MB` pour un budget de `5187 MB`.
 - Cause mesurée : la carte est déjà au-dessus de son budget — `5505 MB` en usage pour `5187 MB`, plus `4292 MB` de mémoire partagée avec le PC ; `3834` textures du titre sans copie hôte (`4125 MB`), `5709` copies hôte vivantes (`2945 MB`), `1877` passes refusées faute de place.
 - Conséquence : une frame dont l'upscaling échoue garde le contenu précédent de l'output — DLSS a pris le dispatch, donc la passe FidelityFX du titre ne tourne pas non plus. Les comparaisons de temps GPU `quality`/`balanced` (essai D) ne mesurent donc pas DLSS : la scène est rendue à l'échelle demandée, sans passe d'upscale exécutée. Un run ne prouve DLSS que si `upscalings by DLSS` est non nul.
 - Levier suivant : réduire les textures réellement résidentes, pas la ligne de room. `VICTORY_LEVELS_MAX_DIM` est le seul réglage de preset qui change quelque chose aujourd'hui (`max_dim=1024` dans les logs) : `512` libère de la VRAM mais floute les textures > 512 px, à valider visuellement.
