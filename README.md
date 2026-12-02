@@ -88,6 +88,7 @@ Médianes des frames chargées (`draws >= 1000`) ; scènes comparables mais pas 
 - Le correctif du lanceur est vérifié : `mode="performance"` et `first upscale dispatch render=[960, 540]`. La scène à 0,5 réduit bien le GPU de `129 → 94 ms`, mais le fps total reste ~4 : préparation `115–134 ms` et copy-back `81–107 ms` absorbent le gain. Le preset reste optionnel, pas un défaut.
 - Mip `512` : seulement `7119 → 7063 MB` (−56 Mo) et `3,8 fps` ; textures > 512 px floutées. **Rejeté**, non intégré.
 - Goulot désormais mesuré : le thread de soumission passe `84–152 ms/frame` à « waiting for flights », la carte est occupée à `92–98 %`.
+- Cause précise de ce wait (`host.rs`, `card_steps.rs`) : la raison dominante est un fill de mémoire d'upload (`+0x20` à `+0x1e0`) bloqué par une copie « at its place in a list » (`BEHIND_PLACED`) ; `VICTORY_CARD_STEPS=2` fait déjà des milliers de fills sur la carte mais `0,2–1,0` soumissions/frame sont refusées, et chacune attend le relais entier. Le découpage `VICTORY_PLACED_ORDER=1` (déjà codé, coupure à une frontière de liste) permettrait de faire ce fill sur la carte. L'ancien A/B rejeté avait couplé `PLACED_ORDER=1` à `FETCH_CHECK=1` : le coût mesuré venait des `49,4` fetch checks, pas du découpage. À mesurer seul.
 - L'utilisateur confirme que la scène 3D bouge (avec latence/ralenti) : pas de plan figé malgré les upscalings échoués.
 
 #### DLSS Super Resolution n'upscale pas : `out of VRAM` (2026-12-02)
