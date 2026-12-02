@@ -33,7 +33,7 @@ $presetMode = switch ($Preset) {
     'native-1080p'  { 'dlaa' }
 }
 $maxDim = switch ($Preset) {
-    'perf-540p'     { '512' }
+    'perf-540p'     { '1024' }
     'balanced-720p' { '1024' }
     'quality-720p'  { '2048' }
     'native-1080p'  { '2048' }
