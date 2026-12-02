@@ -57,14 +57,35 @@ NVIDIA 2060 TESTED : 5 FPS ingame, 30 FPS cutscene (ancien repère ; objectif ac
 
 ### Mesures de performance / état ouvert
 
-- Le menu chargé demande une intervention humaine : la mesure automatique ne peut pas y accéder seule. Les A/B suivants restent à faire remonter par l'utilisateur (ligne `x.x fps, xxx ms/frame`) :
-  - `VICTORY_LAND_THREADS=8`
-  - `VICTORY_PLACED_ORDER=1;VICTORY_FETCH_CHECK=1`
-  - `VICTORY_TEXTURE_ROOM_PERCENT=80`
-  - `-Dlss balanced`
+- Le menu chargé demande une intervention humaine : la mesure automatique ne peut pas y accéder seule. Les A/B ont été remontés par l'utilisateur (ligne `x.x fps, xxx ms/frame`) et comparés ci-dessous.
 - Référence au menu (stable, sans faux frames) : **3.9 fps, 253.6 ms/frame**, dont `154.4 ms` en préparation (`32.3 ms` copies / `70.2 MB`, `0.7 ms` textures / `8.5 MB`), `74.3 ms` sur le GPU, `111.7 ms` en copy-back (`26.8 MB`), `4736` draws/frame, `314` draws sans pipeline hôte, `592` indirect.
+
+#### Résultats A/B du 2026-12-02 (médiane des échantillons chargés, sans faux frames)
+
+Les scènes ne sont pas strictement identiques d'un lancement à l'autre (`1062` à `6233` draws/frame, `3.7` à `6.4 GB` de textures uploadées) : seules les différences de mécanisme mesurées dans les logs sont retenues, pas les écarts bruts de FPS.
+
+| Essai | Réglage | fps / ms (médiane) | Copy-back | Verdict |
+|---|---|---|---|---|
+| Référence | `balanced-720p`, DLSS `quality` | `8.8 fps / 114.8 ms` (fin de run `6.0 / 167.8`) | `13.6 ms / 3.0 MB` | Référence |
+| A | `VICTORY_LAND_THREADS=8` | `4.4 fps / 228.6 ms` (`4.4 / 227.5` à 4k draws, n=202) | `78.2 ms` | **Rejeté** : le land passe de `0.00 ms` à `36.52 ms` « more » ; 8 threads dégradent le landing |
+| B | `VICTORY_PLACED_ORDER=1;VICTORY_FETCH_CHECK=1` | `4.2 fps / 239.3 ms` (`4.2 / 240.2` à 4k draws, n=37) | `78.1 ms` | **Rejeté** : `49.4` fetch checks/frame, `0.00` divergence ; coût sans gain |
+| C | `VICTORY_TEXTURE_ROOM_PERCENT=80` | `6.1 fps / 163.3 ms` (`6.1 / 164.5` à 4k draws, n=68) | `36–41 ms / 5.8 MB` | **Prometteur, non intégré** : carte `6340 MB` au lieu de `7026–7079 MB`, mais `5668` passes sans copie hôte faute de place (risque de textures manquantes) |
+| D | DLSS `balanced` | `4.0 fps / 251.1 ms` (fin de run `4.6 / 217.6`) | `95.4 ms` | **Rejeté** : GPU `103.8 ms` contre `85–90 ms` en `quality` ; pas de gain, cohérent avec un coût GPU dominé par les copies/lists hôte et non par le pixel shading |
+
+- Décision : aucun de ces réglages n'est intégré. A, B et D sont des régressions ou des non-gains mesurés ; C n'est pas encore assez sûr (textures refusées) et doit être confirmé par deux passes appariées dans la même session (référence puis `80`) avec contrôle visuel.
+- Avertissement VRAM : la carte reste au-dessus de la ligne de room (`6341 MB` en usage pour un budget de `5187 MB`) ; toute baisse de `VICTORY_TEXTURE_ROOM_PERCENT` augmente les refus de copies hôte.
+
+#### DLSS Super Resolution n'upscale pas : `out of VRAM` (2026-12-02)
+
+- Dans les cinq runs, `DLSS per frame` finit à `0.00 upscalings by DLSS, 1.00 failed, 0.00 left to the title's FidelityFX` : après environ 260 s, chaque `slEvaluateFeature` rend `out of VRAM (39)` (`2 054` occurrences dans le run de référence, `10 404` dans l'essai B). Seules `2` upscalings ont réussi dans tout le run de référence.
+- Cause mesurée : la carte est déjà au-dessus de son budget — `5505 MB` en usage pour `5187 MB`, plus `4292 MB` de mémoire partagée avec le PC ; `3834` textures du titre sans copie hôte (`4125 MB`), `5709` copies hôte vivantes (`2945 MB`), `1877` passes refusées faute de place.
+- Conséquence : une frame dont l'upscaling échoue garde le contenu précédent de l'output — DLSS a pris le dispatch, donc la passe FidelityFX du titre ne tourne pas non plus. Les comparaisons de temps GPU `quality`/`balanced` (essai D) ne mesurent donc pas DLSS, mais le chemin FidelityFX à l'échelle demandée. Un run ne prouve DLSS que si `upscalings by DLSS` est non nul.
+- Levier suivant : réduire les textures réellement résidentes, pas la ligne de room. `VICTORY_LEVELS_MAX_DIM` est le seul réglage de preset qui change quelque chose aujourd'hui (`max_dim=1024` dans les logs).
+
+- Piste suivante : le plancher est le GPU (`83–96 ms` dans le meilleur run), pas le copy-back. Bug corrigé : `perf-540p` et `balanced-720p` étaient identiques — `VICTORY_RENDER_SCALE` n'était lu par personne, il est retiré du lanceur. `perf-540p` vaut maintenant DLSS `performance` (`0.5`) + mip max `512`. Test : `-Preset perf-540p -NoSmoothMotion` sans `-Dlss` (pour que le preset choisisse le mode), en exigeant `upscalings by DLSS` > 0 et un contrôle visuel des textures.
 - Composition `overlay` seule (diagnostic, pas une configuration valide) : `2.2 fps, 447.7 ms/frame`, `110.2 ms` GPU, `158.9 ms` copy-back / `38.0 MB`.
 - Avertissement connu encore présent : `host view heap capped at 1000000; views past it read a null slot count=1245184`. Aucun épuisement dynamique de slot trouvé.
+- Avertissement connu : `pool: a texture's first level lies past its piece's start` (`94–95` fois par run, mêmes textures). L'image reste correcte, mais le placement du mip 0 est à vérifier (lecture hors pièce possible).
 - Objectif ~30 FPS : il faudrait environ **7,6×** de gain sur `253.6 ms/frame`. Aucun toggle unique sûr n'a été identifié ; seules les améliorations mesurées seront intégrées.
 
 ---

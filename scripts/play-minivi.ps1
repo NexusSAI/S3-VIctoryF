@@ -26,17 +26,26 @@ if (-not $Exe -or -not (Test-Path $Exe)) {
     exit 1
 }
 
-$scale = switch ($Preset) {
-    'perf-540p'     { '0.5' }
-    'balanced-720p' { '0.6666667' }
-    'quality-720p'  { '0.6666667' }
-    'native-1080p'  { '1.0' }
+$presetMode = switch ($Preset) {
+    'perf-540p'     { 'performance' }
+    'balanced-720p' { 'quality' }
+    'quality-720p'  { 'quality' }
+    'native-1080p'  { 'dlaa' }
 }
 $maxDim = switch ($Preset) {
-    'perf-540p'     { '1024' }
+    'perf-540p'     { '512' }
     'balanced-720p' { '1024' }
     'quality-720p'  { '2048' }
     'native-1080p'  { '2048' }
+}
+# `-Dlss` (default `quality`) wins when given explicitly; otherwise the preset
+# picks the DLSS mode, so `perf-540p` really renders at 0.5 instead of only
+# lowering the mip cap. (The old `VICTORY_RENDER_SCALE` was never read by the
+# engine: presets were identical apart from `VICTORY_LEVELS_MAX_DIM`.)
+$mode = if ($PSBoundParameters.ContainsKey('Dlss')) { $Dlss } else { $presetMode }
+$Dlss = $mode
+if ($mode -ne $presetMode) {
+    Write-Host "Note: -Dlss $mode overrides the $Preset preset (asks for $presetMode)."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -116,8 +125,6 @@ if (-not $Amd -and $Dlss -ne 'off') {
     $settings.VICTORY_DLSS_MODE = $Dlss
     $settings.VICTORY_MENU_DLSS = $Dlss
 } else {
-    $settings.VICTORY_UPSCALER = '6'
-    $settings.VICTORY_RENDER_SCALE = $scale
     $settings.VICTORY_MENU_DLSS = 'off'
 }
 
