@@ -286,7 +286,7 @@ fn main() -> Result<()> {
             play::load_mfg();
             let console = if ready.series_s { Console::SeriesS } else { Console::SeriesX };
             let _discord = discord::Discord::start(discord::Presence {
-                details: "Playing Grand Theft Auto VI".to_owned(),
+                details: "Playing VIctory".to_owned(),
                 state: if ready.series_s { "Series S profile".to_owned() } else { "Series X profile".to_owned() },
                 large_image: "logo".to_owned(),
                 large_text: "VIctory".to_owned(),
@@ -385,7 +385,7 @@ fn main() -> Result<()> {
         } => {
             victory_hle::runtime::set_title_args(title_args);
             let _discord = discord::Discord::start(discord::Presence {
-                details: "Running Grand Theft Auto VI".to_owned(),
+                details: "Running VIctory".to_owned(),
                 state: format!("{:?} profile", console),
                 ..discord::Presence::default()
             });

@@ -34,7 +34,7 @@ NVIDIA 2060 TESTED : 5 FPS ingame, 30 FPS cutscene (ancien repère ; objectif ac
 
 ### Corrections appliquées
 
-- **Discord Rich Presence** (`apps/victory/src/discord.rs`, `main.rs`, `play.rs`) : présence « Playing Grand Theft Auto VI » / profil Series S ou X, démarrée avant le run et effacée à la fermeture. Activée par `VICTORY_DISCORD_APP_ID=1576668277307088976` (variable conservée dans l'allowlist du launcher).
+- **Discord Rich Presence** (`apps/victory/src/discord.rs`, `main.rs`, `play.rs`) : présence « Playing VIctory » / profil Series S ou X, démarrée avant le run et effacée à la fermeture. Activée par `VICTORY_DISCORD_APP_ID=1576668277307088976` (variable conservée dans l'allowlist du launcher).
 - **Titre de fenêtre / barre des tâches** (`crates/victory-gpu/src/host.rs`) : `S3R | MiniVIctory-NVIDIA`. Logs horodatés dans `%LOCALAPPDATA%\victory\logs` (les dix plus récents sont conservés).
 - **Montages de périphériques `platform:` / `common:`** (`apps/victory/src/run.rs`) : traduction des schémas `platform`, `platformcrc`, `common`, `commoncrc` vers un cache mounting correct. Résultat observé : `missing=0` sur les imports.
 - **Pipeline depth-bounds** (`crates/victory-gpu/src/pipeline/host.rs`) : le test `depth_bounds_pipeline_loads_and_filters_draws` utilise désormais une signature racine `direct_indexed`, cohérente avec la production. Les flags SM 6.6 de production sont conservés (`D3D_SHADER_MODEL_6_6`).
