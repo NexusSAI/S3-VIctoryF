@@ -27,7 +27,7 @@ NVIDIA 2060 TESTED : 5 FPS ingame, 30 FPS cutscene (ancien repère ; objectif ac
 ### Commande de référence
 
 ```powershell
-.\scripts\play-minivi.ps1 -Exe 'E:\GTA6.Xbox.v1.0.2.1\game_scarlett_master.exe' -Preset balanced-720p -Dlss quality -NoSmoothMotion -FrameGen off
+.\scripts\play-minivi.ps1 -Exe 'E:\Game.exe' -Preset balanced-720p -Dlss quality -NoSmoothMotion -FrameGen off
 ```
 
 `-NoSmoothMotion` et `-FrameGen off` sont obligatoires pour mesurer les FPS : aucune image interpolée, aucun faux frame. DLSS Super Resolution reste actif en `quality` ; DLSS-G est désactivé sur RTX 2060.
@@ -35,7 +35,7 @@ NVIDIA 2060 TESTED : 5 FPS ingame, 30 FPS cutscene (ancien repère ; objectif ac
 ### Corrections appliquées
 
 - **Discord Rich Presence** (`apps/victory/src/discord.rs`, `main.rs`, `play.rs`) : présence « Playing Grand Theft Auto VI » / profil Series S ou X, démarrée avant le run et effacée à la fermeture. Activée par `VICTORY_DISCORD_APP_ID=1576668277307088976` (variable conservée dans l'allowlist du launcher).
-- **Titre de fenêtre / barre des tâches** (`crates/victory-gpu/src/host.rs`) : `Americas | VIctory-NVIDIA en S3R | MiniVIctory-NVIDIA`. Logs horodatés dans `%LOCALAPPDATA%\victory\logs` (les dix plus récents sont conservés).
+- **Titre de fenêtre / barre des tâches** (`crates/victory-gpu/src/host.rs`) : `S3R | MiniVIctory-NVIDIA`. Logs horodatés dans `%LOCALAPPDATA%\victory\logs` (les dix plus récents sont conservés).
 - **Montages de périphériques `platform:` / `common:`** (`apps/victory/src/run.rs`) : traduction des schémas `platform`, `platformcrc`, `common`, `commoncrc` vers un cache mounting correct. Résultat observé : `missing=0` sur les imports.
 - **Pipeline depth-bounds** (`crates/victory-gpu/src/pipeline/host.rs`) : le test `depth_bounds_pipeline_loads_and_filters_draws` utilise désormais une signature racine `direct_indexed`, cohérente avec la production. Les flags SM 6.6 de production sont conservés (`D3D_SHADER_MODEL_6_6`).
 - **Table virtuelle de file d'attente** (`crates/victory-gpu/src/queue.rs`) : correction du décalage des slots `0xb8`/`0xc0` (suspend/resume). Ce build appelle suspend à l'ancien slot ; le décaler laissait l'appel sur le stub `missing()` et produisait un faux avertissement `slot=0xb8` à la fermeture. Test unitaire ajouté (`assert_eq!(new[23], suspend)`).
