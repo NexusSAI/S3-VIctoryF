@@ -91,6 +91,15 @@ Médianes des frames chargées (`draws >= 1000`) ; scènes comparables mais pas 
 - Cause précise de ce wait (`host.rs`, `card_steps.rs`) : la raison dominante est un fill de mémoire d'upload (`+0x20` à `+0x1e0`) bloqué par une copie « at its place in a list » (`BEHIND_PLACED`) ; `VICTORY_CARD_STEPS=2` fait déjà des milliers de fills sur la carte mais `0,2–1,0` soumissions/frame sont refusées, et chacune attend le relais entier. Le découpage `VICTORY_PLACED_ORDER=1` (déjà codé, coupure à une frontière de liste) permettrait de faire ce fill sur la carte. L'ancien A/B rejeté avait couplé `PLACED_ORDER=1` à `FETCH_CHECK=1` : le coût mesuré venait des `49,4` fetch checks, pas du découpage. À mesurer seul.
 - L'utilisateur confirme que la scène 3D bouge (avec latence/ralenti) : pas de plan figé malgré les upscalings échoués.
 
+#### Série 12h23 : `VICTORY_PLACED_ORDER=1` + instrumentation `cut_for` (2026-12-03)
+
+- Log `victory-minivi-2026-12-03-12-23-06-13084.log` : ~10 min à `30 fps / 9 draws`, puis jeu réel `11:34:12–11:34:55` (43 s, `586–3772` draws/frame), puis **device removed** `0x887A0005` à `11:35:00`.
+- `switch off = 0.00` partout : `VICTORY_PLACED_ORDER=1` atteint bien `switch::on()` (ce qui n’était pas prouvable sur `11-14-05`).
+- Compteurs `cut_for` (jeu réel, 44 lignes, 633 essais cumulés) : `one list` 44,8 %, **`not BEHIND_PLACED` 24,3 %**, `no placed copy` 14,1 %, `nothing blocked` 7,9 %, `placed copy last` 7,0 %, **`SAME LIST` 1,7 %** (~1/frame en fin de run), `cut` 0,05 % (3 coupes), `split failed` 0.
+- Verdict : `SAME LIST` est réel mais **marginal** ; il ne justifie pas une découpe intra-liste. Le blocage dominant est **`not BEHIND_PLACED`** (24,3 % des essais) : `plan(..., by_order=true)` ne trouve pas de paire copie placée/lecteur conflictuel. `one list` était gonflé par un comptage trop tôt ; les compteurs et la trace `not BEHIND_PLACED` sont affinés dans le code (diagnostics).
+- Perf jeu réel : **`4,4–6,9 fps / 146–227 ms`**, médiane ≈ `6,6 / 150,9`, préparation `77–194 ms`, copy-back `66–117 ms`, GPU `0–65 ms`, DLSS `0` upscale / `1,00` échec par frame (`out of VRAM (39)`), carte **`6,67 GB / 5,19 GB`** de budget, `3488` buffers carte refusés.
+- Échec nouveau : **device removed** après 10 soumissions en avance et 152 listes. Reproduire sans `PLACED_ORDER` et relancer avec `VICTORY_D3D12_DEBUG=1` (build diag déjà requis) pour nommer la commande fautive ; ne pas empiler d’essais tant que ce n’est pas tranché.
+
 #### Série 11h14 : `VICTORY_PLACED_ORDER=1` seul (2026-12-02)
 
 - Le log `victory-minivi-2026-12-02-11-14-05-13084.log` contient `8 min` de chargement (`draws=11`, `30.3 fps` sans scène, `card_steps=0`) puis `~2,5 min` de jeu réel (`10:22–10:25`, `~4 560` draws/frame). Seule cette dernière fenêtre compte.

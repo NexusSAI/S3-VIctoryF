@@ -480,15 +480,18 @@ pub(super) fn cut_for(runs: &[&HostList]) -> Option<usize> {
         cut_note(CutWhy::SwitchOff);
         return None;
     }
-    if runs.len() < 2 {
-        cut_note(CutWhy::OneList);
-        return None;
-    }
-    // (Most submissions have none.)
+    // (Most submissions have none. The list count only matters for those that
+    // do: a submission of one list with no placed copy is not a candidate,
+    // and counting it as "one list" hid how often a placed copy just has no
+    // later list to be cut from.)
     let Some(first) = runs.iter().position(|l| l.deferred().copies.iter().any(|s| matches!(s, Step::Placed(_)))) else {
         cut_note(CutWhy::NoPlacedCopy);
         return None;
     };
+    if runs.len() < 2 {
+        cut_note(CutWhy::OneList);
+        return None;
+    }
     if first + 1 == runs.len() {
         cut_note(CutWhy::PlacedCopyLast);
         return None;
@@ -500,9 +503,30 @@ pub(super) fn cut_for(runs: &[&HostList]) -> Option<usize> {
     }
     let (does, steps) = does_of(&written, runs);
     let mut behind = None;
-    if plan(&does, stage(), true, &mut behind) != Err(BEHIND_PLACED) {
-        cut_note(CutWhy::NotBehindPlaced);
-        return None;
+    match plan(&does, stage(), true, &mut behind) {
+        Err(BEHIND_PLACED) => {}
+        Err(why) => {
+            // `plan` says no for a reason of its own (a fill the card cannot
+            // be given, a texture that reads it, too many steps): the placed
+            // copy was never reached. Keep which, since it was the largest
+            // "not BEHIND_PLACED" count.
+            plan_note(why);
+            cut_note(CutWhy::NotBehindPlaced);
+            return None;
+        }
+        Ok(order) => {
+            // Nothing behind the placed copy meets it. Say whether anything
+            // behind it was taken at all, to tell "no later taken step" from
+            // "later taken steps that do not touch its bytes".
+            let placed = does.iter().position(|d| matches!(d, Does::Placed { .. }));
+            plan_note(if placed.is_some_and(|p| order.iter().any(|&(i, _)| i > p)) {
+                "ok: taken steps after the placed copy do not meet it"
+            } else {
+                "ok: the placed copy is the last taken step"
+            });
+            cut_note(CutWhy::NotBehindPlaced);
+            return None;
+        }
     }
     let Some((placed, reader)) = behind else {
         cut_note(CutWhy::NoBehindSteps);
@@ -682,6 +706,22 @@ pub(super) fn cut_note(why: CutWhy) {
 
 #[cfg(not(feature = "diagnostics"))]
 pub(super) fn cut_note(_: CutWhy) {}
+
+/// Why `plan` said no when it did not say [`BEHIND_PLACED`], since the last
+/// frame-rate line: `not BEHIND_PLACED` lumped together a fill the card cannot
+/// be given, a texture that reads it, too many steps, and the plain "nothing
+/// behind it meets it" case.
+#[cfg(feature = "diagnostics")]
+static PLAN_WHY: Mutex<Option<std::collections::HashMap<&'static str, u64>>> = Mutex::new(None);
+
+#[cfg(feature = "diagnostics")]
+fn plan_note(why: &'static str) {
+    let mut counts = PLAN_WHY.lock().unwrap_or_else(|e| e.into_inner());
+    *counts.get_or_insert_with(Default::default).entry(why).or_default() += 1;
+}
+
+#[cfg(not(feature = "diagnostics"))]
+fn plan_note(_: &'static str) {}
 
 /// What [`Host::card_steps`] took off a submission: the list that does it,
 /// for the submission to run first, and the steps the CPU leaves out (their
@@ -1023,6 +1063,13 @@ pub(super) fn log(frames: f64) {
                 c[CutWhy::SplitFailed as usize],
                 c[CutWhy::Cut as usize],
             );
+        }
+        if let Some(why) = PLAN_WHY.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let mut why: Vec<_> = why.into_iter().collect();
+            why.sort_unstable_by_key(|(_, n)| std::cmp::Reverse(*n));
+            for (why, n) in why {
+                tracing::info!("not BEHIND_PLACED, per frame: {:.2}: {why}", n as f64 / frames);
+            }
         }
     }
 }
