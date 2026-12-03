@@ -467,25 +467,61 @@ fn does_of(written: &[(usize, usize)], runs: &[&HostList]) -> (Vec<Does>, Vec<(u
 /// list ([`BEHIND_PLACED`]) is done on the card in front of a submission of
 /// its own, behind that copy.
 pub(super) fn cut_for(runs: &[&HostList]) -> Option<usize> {
-    if stage() == 0 || !relay_exact() || !placed_order() || runs.len() < 2 {
+    cut_note(CutWhy::Calls);
+    if stage() == 0 {
+        cut_note(CutWhy::NoCardSteps);
+        return None;
+    }
+    if !relay_exact() {
+        cut_note(CutWhy::NoRelay);
+        return None;
+    }
+    if !placed_order() {
+        cut_note(CutWhy::SwitchOff);
+        return None;
+    }
+    if runs.len() < 2 {
+        cut_note(CutWhy::OneList);
         return None;
     }
     // (Most submissions have none.)
-    let first = runs.iter().position(|l| l.deferred().copies.iter().any(|s| matches!(s, Step::Placed(_))))?;
+    let Some(first) = runs.iter().position(|l| l.deferred().copies.iter().any(|s| matches!(s, Step::Placed(_)))) else {
+        cut_note(CutWhy::NoPlacedCopy);
+        return None;
+    };
     if first + 1 == runs.len() {
+        cut_note(CutWhy::PlacedCopyLast);
         return None;
     }
     let written = line().written.clone();
-    blocked_by(&written, runs, false)?;
+    if blocked_by(&written, runs, false).is_none() {
+        cut_note(CutWhy::NothingBlocked);
+        return None;
+    }
     let (does, steps) = does_of(&written, runs);
     let mut behind = None;
     if plan(&does, stage(), true, &mut behind) != Err(BEHIND_PLACED) {
+        cut_note(CutWhy::NotBehindPlaced);
         return None;
     }
-    let (placed, reader) = behind?;
+    let Some((placed, reader)) = behind else {
+        cut_note(CutWhy::NoBehindSteps);
+        return None;
+    };
     let place = |i: usize| runs.iter().position(|l| std::ptr::from_ref::<HostList>(l) as usize == steps[i].0);
-    let cut = place(placed)? + 1;
-    (place(reader)? >= cut).then_some(cut)
+    let (Some(p), Some(r)) = (place(placed), place(reader)) else {
+        cut_note(CutWhy::ListNotFound);
+        return None;
+    };
+    let cut = p + 1;
+    if r < cut {
+        // The placed copy and the step in its way are in one list: a cut at a
+        // list boundary cannot separate them. This is the case to instrument.
+        cut_note(CutWhy::SameList);
+        return None;
+    }
+    cut_note(CutWhy::Cut);
+    Some(cut)
 }
 
 /// Whether every page of `[from, to)` can be read (through the kernel:
@@ -614,6 +650,38 @@ static POOL: Mutex<Vec<Own>> = Mutex::new(Vec::new());
 /// Since the last frame-rate line: fills and copies done on the card, their
 /// bytes, and submissions that waited instead, refused by a check.
 static DONE: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+
+/// Why [`cut_for`] did not split a submission, since the last frame-rate line.
+/// The split is the only way a fill behind a placed copy can be done on the
+/// card; a run with `VICTORY_PLACED_ORDER=1` still refused it, and nothing in
+/// the log said which of these checks turned it down.
+pub(super) enum CutWhy {
+    Calls,
+    NoCardSteps,
+    NoRelay,
+    SwitchOff,
+    OneList,
+    NoPlacedCopy,
+    PlacedCopyLast,
+    NothingBlocked,
+    NotBehindPlaced,
+    NoBehindSteps,
+    ListNotFound,
+    SameList,
+    SplitFailed,
+    Cut,
+}
+
+#[cfg(feature = "diagnostics")]
+static CUT: [std::sync::atomic::AtomicU64; 14] = [const { std::sync::atomic::AtomicU64::new(0) }; 14];
+
+#[cfg(feature = "diagnostics")]
+pub(super) fn cut_note(why: CutWhy) {
+    CUT[why as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(not(feature = "diagnostics"))]
+pub(super) fn cut_note(_: CutWhy) {}
 
 /// What [`Host::card_steps`] took off a submission: the list that does it,
 /// for the submission to run first, and the steps the CPU leaves out (their
@@ -932,6 +1000,29 @@ pub(super) fn log(frames: f64) {
                     to.1
                 );
             }
+        }
+        let c: Vec<f64> = CUT.iter().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+        if c[CutWhy::Calls as usize] > 0.0 {
+            tracing::info!(
+                "cut behind a placed copy, per frame (VICTORY_PLACED_ORDER): {:.2} tries; {:.2} no card steps, {:.2} no relay, \
+                 {:.2} switch off, {:.2} one list, {:.2} no placed copy, {:.2} placed copy last, {:.2} nothing blocked, \
+                 {:.2} not BEHIND_PLACED, {:.2} no behind steps, {:.2} list not found, {:.2} SAME LIST, {:.2} split failed, \
+                 {:.2} cut",
+                c[CutWhy::Calls as usize],
+                c[CutWhy::NoCardSteps as usize],
+                c[CutWhy::NoRelay as usize],
+                c[CutWhy::SwitchOff as usize],
+                c[CutWhy::OneList as usize],
+                c[CutWhy::NoPlacedCopy as usize],
+                c[CutWhy::PlacedCopyLast as usize],
+                c[CutWhy::NothingBlocked as usize],
+                c[CutWhy::NotBehindPlaced as usize],
+                c[CutWhy::NoBehindSteps as usize],
+                c[CutWhy::ListNotFound as usize],
+                c[CutWhy::SameList as usize],
+                c[CutWhy::SplitFailed as usize],
+                c[CutWhy::Cut as usize],
+            );
         }
     }
 }

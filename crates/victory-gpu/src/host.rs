@@ -5646,7 +5646,10 @@ impl Host {
                     self.execute_parts(lists, order, &first);
                     self.execute_parts(more, behind, &second);
                 }
-                Err((lists, order)) => self.send_late(lists, order, parts),
+                Err((lists, order)) => {
+                    card_steps::cut_note(card_steps::CutWhy::SplitFailed);
+                    self.send_late(lists, order, parts)
+                }
             }
             return;
         }
