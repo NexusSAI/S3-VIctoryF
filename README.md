@@ -115,7 +115,15 @@ Médianes des frames chargées (`draws >= 1000`) ; scènes comparables mais pas 
 - Mécanisme : ce sont les **blocs de textures du pool** (~5 GB) qui font dépasser le budget de 5187 MB et font échouer `slEvaluateFeature` (`out of VRAM (39)`) à chaque frame. Avec le pool désactivé, l'usage carte repasse sous le budget et le Super Resolution devient effectif.
 - Effet mesuré sur les attentes : `waited for flights` passe de **32,7 ms** (1.b) à **5,1 ms** (1.c), et l'attente sur la carte de **101,7 ms** à **40,5 ms**. La piste `VICTORY_FILL_TITLE` (heuristique, risque de lire une constante avant une écriture de flight) n'est donc pas nécessaire.
 - Réserve : le gameplay du run 1.c commence au moment où DLSS devient actif ; la part respective du pool et du Super Resolution dans le gain brut n'est pas isolée. La chaîne causale, elle, l'est : pool off → VRAM sous budget → upscaling réussi → moins d'attentes.
-- Décision : `VICTORY_TEXTURE_POOL=0` devient le défaut de `scripts/play-minivi.ps1`. Aucun `device removed`, aucune erreur et fin propre (`title suspended`) sur les trois runs.
+- Décision initiale : `VICTORY_TEXTURE_POOL=0` est devenu le défaut de `scripts/play-minivi.ps1`. Aucun `device removed`, aucune erreur et fin propre (`title suspended`) sur les trois runs.
+
+##### Suite : run `11-47-52` (session longue, 2026-12-04)
+
+- `148` relevés de jeu réel : **`8,3 fps / 121,8 ms`** médians (draws médians `4734`). Fin propre, aucune erreur, aucun `device removed`. Le gain initial est donc réel mais plus faible que sur la courte session 1.c (`9,6 / 111,4`).
+- Le DLSS **retombe en échec** : `5569` upscalings cumulés, puis `1170` avertissements `out of VRAM` et `1.00 failed`/frame à la fin. Chronologie de l'usage carte (budget `5187 MB`) : `4812 MB` à 10:50 → `5119 MB` à 10:57, DLSS encore `1.00` upscaling ; `5185 MB` à 10:58 (`0,54` upscaling, `0,38` échec) ; `5212–5247 MB` à partir de 11:01, DLSS `0,00` upscaling / `1,00` échec. Il manque donc environ **100 MB** de marge pour que le Super Resolution reste actif.
+- Textures noires expliquées : la file a **`5895` slots en attente**, le plus ancien écrit il y a `239` frames, et les textures servies pour la première fois arrivent **`124,2` frames après** leur dû (jusqu'à `230`). Dans le run avec pool, la file était de `276–357` slots et le service à **`0,5` frame** près. Sans pool, chaque texture coûte sa propre allocation (~310 µs) et le rattrapage est désactivé (`VICTORY_TEXTURE_CATCHUP=0` dans le lanceur), alors que le code documente `2–3 minutes de surfaces noires` pour ce cas.
+- Verdict révisé : `VICTORY_TEXTURE_POOL=0` **seul n'est pas une configuration finale** : il supprime la réserve de 5 GB au prix d'une dérive VRAM qui recasse DLSS après ~8 min, et d'un backlog de textures qui rend des surfaces noires. La décision du commit `6c8ccb5` reste provisoire tant que ces deux points ne sont pas traités.
+- Pistes à mesurer isolément : (a) activer le rattrapage (`VICTORY_TEXTURE_CATCHUP=1`, déjà codé, triplent le budget de la passe tant que le backlog dépasse `1024` slots) pour les textures noires ; (b) retrouver ~100–150 MB de marge VRAM avant de conclure sur la stabilité de DLSS. Ne pas empiler les deux sans logs séparés.
 
 #### Série 11h14 : `VICTORY_PLACED_ORDER=1` seul (2026-12-02)
 
