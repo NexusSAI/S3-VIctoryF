@@ -1,0 +1,82 @@
+# victory-input.toml — default keys and pad remapping.
+#
+# Read once at start-up from this file, or from `VICTORY_INPUT_CONFIG=<path>`.
+# A missing file keeps the built-in WASD defaults. A malformed file is logged
+# and the defaults are used.
+#
+# Keyboard: the keys below drive the stand-in pad the title sees while no real
+# pad is connected. Gamepad: the host's XInput buttons are mapped to the
+# buttons the title reads. Every binding is configurable; "none" disables one.
+
+# "wasd" (English layout) or "azerty" (French ZQSD layout).
+# The azerty preset moves the left stick to Z/Q/S/D and puts the left shoulder
+# on A and the left trigger on W, since Z and Q are now taken. Overrides below
+# still win over the preset.
+preset = "wasd"
+
+# Keyboard buttons. Names are title actions: menu, view, a, b, x, y,
+# up, down, left, right, left_shoulder, right_shoulder, left_stick, right_stick.
+#
+# [keyboard.buttons]
+# menu = "Esc"
+# view = "Tab"
+# a = "Enter"
+# b = "Back"
+# x = "X"
+# y = "Y"
+# up = "Up"
+# down = "Down"
+# left = "Left"
+# right = "Right"
+# left_shoulder = "Q"
+# right_shoulder = "E"
+# left_stick = "F"
+# right_stick = "H"
+
+# Triggers (analog). Names: left, right.
+#
+# [keyboard.triggers]
+# left = "Z"
+# right = "C"
+
+# Stick directions. Names: left_up, left_down, left_left, left_right,
+# right_up, right_down, right_left, right_right.
+#
+# [keyboard.sticks]
+# left_up = "W"
+# left_down = "S"
+# left_left = "A"
+# left_right = "D"
+# right_up = "I"
+# right_down = "K"
+# right_left = "J"
+# right_right = "L"
+
+# Host XInput buttons mapped to title buttons. Defaults are identity:
+# start=menu, back=view, a=a, b=b, x=x, y=y, dpad_*=up/down/left/right,
+# left_shoulder=left_shoulder, right_shoulder=right_shoulder,
+# left_stick=left_stick, right_stick=right_stick.
+#
+# [gamepad]
+# swap_sticks = false
+# swap_triggers = false
+# invert_left_x = false
+# invert_left_y = false
+# invert_right_x = false
+# invert_right_y = false
+#
+# [gamepad.buttons]
+# start = "menu"
+# back = "view"
+# a = "a"
+# b = "b"
+# x = "x"
+# y = "y"
+# dpad_up = "up"
+# dpad_down = "down"
+# dpad_left = "left"
+# dpad_right = "right"
+# left_shoulder = "left_shoulder"
+# right_shoulder = "right_shoulder"
+# left_stick = "left_stick"
+# right_stick = "right_stick"

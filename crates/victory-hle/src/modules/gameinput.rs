@@ -1,6 +1,6 @@
 //! `gameinput.dll`: input devices from the host. Gamepads come from XInput
 //! (host slots 0-3); while none is connected, the keyboard drives one
-//! stand-in gamepad (`FALLBACK_BUTTONS`). The keyboard is a device of its own
+//! stand-in gamepad (`victory-input.toml`). The keyboard is a device of its own
 //! too. A poll thread turns host state into readings (a new one per change)
 //! and runs device callbacks on connect and disconnect.
 #![allow(non_snake_case)]
@@ -24,6 +24,7 @@ use crate::{HleExport, HleModule};
 // PS5 pads (DualSense, DualSense Edge) read straight from HID, USB or Bluetooth (from AnyXboxX's VIctory copy).
 #[cfg(any(windows, test))]
 mod dualsense;
+mod keymap;
 
 /// The documented errors.
 pub const DEVICE_DISCONNECTED: HRESULT = 0x838A_0001_u32 as i32;
@@ -66,25 +67,6 @@ const DEVICES: usize = PADS + 3;
 /// Readings kept per device for next/previous lookups.
 const HISTORY: usize = 256;
 const POLL: Duration = Duration::from_millis(8);
-
-/// The keyboard's stand-in gamepad (virtual key, button); README lists it.
-/// Sticks: W/A/S/D left, I/J/K/L right; triggers Z and C.
-const FALLBACK_BUTTONS: [(u8, u32); 14] = [
-    (0x1B, MENU), // Esc
-    (0x09, VIEW), // Tab
-    (0x0D, A),    // Enter
-    (0x08, B),    // Backspace
-    (b'X', X),
-    (b'Y', Y),
-    (0x26, UP), // arrows
-    (0x28, DOWN),
-    (0x25, LEFT),
-    (0x27, RIGHT),
-    (b'Q', LEFT_SHOULDER),
-    (b'E', RIGHT_SHOULDER),
-    (b'F', LEFT_STICK),
-    (b'H', RIGHT_STICK),
-];
 
 /// A gamepad reading: triggers 0 to 1, sticks -1 to 1 (up positive).
 #[repr(C)]
@@ -155,25 +137,7 @@ trait Source: Send {
 }
 
 fn fallback(keys: &[KeyState]) -> PadState {
-    let on = |vk: u8| {
-        if keys.iter().any(|k| k.virtual_key == vk) {
-            1.0
-        } else {
-            0.0
-        }
-    };
-    PadState {
-        buttons: FALLBACK_BUTTONS
-            .iter()
-            .filter(|(vk, _)| on(*vk) != 0.0)
-            .fold(0, |all, (_, bit)| all | bit),
-        left_trigger: on(b'Z'),
-        right_trigger: on(b'C'),
-        left_x: on(b'D') - on(b'A'),
-        left_y: on(b'W') - on(b'S'),
-        right_x: on(b'L') - on(b'J'),
-        right_y: on(b'I') - on(b'K'),
-    }
+    keymap::keymap().keyboard.pad(keys)
 }
 
 /// Two pads as one: buttons of both, and of each axis and trigger the one
@@ -1193,37 +1157,78 @@ mod host {
     /// Asking XInput about an empty slot is slow; look again this often.
     const EMPTY_SLOT_RECHECK: Duration = Duration::from_secs(1);
 
-    const BUTTONS: [(u16, u32); 14] = [
-        (XINPUT_GAMEPAD_START, MENU),
-        (XINPUT_GAMEPAD_BACK, VIEW),
-        (XINPUT_GAMEPAD_A, A),
-        (XINPUT_GAMEPAD_B, B),
-        (XINPUT_GAMEPAD_X, X),
-        (XINPUT_GAMEPAD_Y, Y),
-        (XINPUT_GAMEPAD_DPAD_UP, UP),
-        (XINPUT_GAMEPAD_DPAD_DOWN, DOWN),
-        (XINPUT_GAMEPAD_DPAD_LEFT, LEFT),
-        (XINPUT_GAMEPAD_DPAD_RIGHT, RIGHT),
-        (XINPUT_GAMEPAD_LEFT_SHOULDER, LEFT_SHOULDER),
-        (XINPUT_GAMEPAD_RIGHT_SHOULDER, RIGHT_SHOULDER),
-        (XINPUT_GAMEPAD_LEFT_THUMB, LEFT_STICK),
-        (XINPUT_GAMEPAD_RIGHT_THUMB, RIGHT_STICK),
+    /// Host XInput buttons and the names `victory-input.toml` uses for them.
+    const HOST_BUTTONS: [(&str, u16); 14] = [
+        ("start", XINPUT_GAMEPAD_START),
+        ("back", XINPUT_GAMEPAD_BACK),
+        ("a", XINPUT_GAMEPAD_A),
+        ("b", XINPUT_GAMEPAD_B),
+        ("x", XINPUT_GAMEPAD_X),
+        ("y", XINPUT_GAMEPAD_Y),
+        ("dpad_up", XINPUT_GAMEPAD_DPAD_UP),
+        ("dpad_down", XINPUT_GAMEPAD_DPAD_DOWN),
+        ("dpad_left", XINPUT_GAMEPAD_DPAD_LEFT),
+        ("dpad_right", XINPUT_GAMEPAD_DPAD_RIGHT),
+        ("left_shoulder", XINPUT_GAMEPAD_LEFT_SHOULDER),
+        ("right_shoulder", XINPUT_GAMEPAD_RIGHT_SHOULDER),
+        ("left_stick", XINPUT_GAMEPAD_LEFT_THUMB),
+        ("right_stick", XINPUT_GAMEPAD_RIGHT_THUMB),
     ];
 
-    /// Raw values, no dead zone: titles apply their own.
+    /// Host button -> title button, as `victory-input.toml` maps it.
+    fn buttons() -> &'static [(u16, u32)] {
+        static TABLE: LazyLock<Vec<(u16, u32)>> = LazyLock::new(|| {
+            let targets = &super::keymap::keymap().gamepad.targets;
+            HOST_BUTTONS
+                .iter()
+                .filter_map(|&(name, host)| {
+                    let target = targets.get(name).copied().flatten()?;
+                    Some((host, super::keymap::title_button(target)?))
+                })
+                .collect()
+        });
+        TABLE.as_slice()
+    }
+
+    /// Raw values, no dead zone: titles apply their own. The axes and the
+    /// triggers follow the same file's invert/swap switches.
     pub(super) fn convert(pad: &XINPUT_GAMEPAD) -> PadState {
+        let map = &super::keymap::keymap().gamepad;
         let stick = |v: i16| (f32::from(v) / 32767.0).max(-1.0);
+        let (mut left_x, mut left_y) = (stick(pad.sThumbLX), stick(pad.sThumbLY));
+        let (mut right_x, mut right_y) = (stick(pad.sThumbRX), stick(pad.sThumbRY));
+        if map.swap_sticks {
+            std::mem::swap(&mut left_x, &mut right_x);
+            std::mem::swap(&mut left_y, &mut right_y);
+        }
+        if map.invert_left_x {
+            left_x = -left_x;
+        }
+        if map.invert_left_y {
+            left_y = -left_y;
+        }
+        if map.invert_right_x {
+            right_x = -right_x;
+        }
+        if map.invert_right_y {
+            right_y = -right_y;
+        }
+        let (mut left_trigger, mut right_trigger) =
+            (f32::from(pad.bLeftTrigger) / 255.0, f32::from(pad.bRightTrigger) / 255.0);
+        if map.swap_triggers {
+            std::mem::swap(&mut left_trigger, &mut right_trigger);
+        }
         PadState {
-            buttons: BUTTONS
+            buttons: buttons()
                 .iter()
                 .filter(|(host, _)| pad.wButtons & host != 0)
                 .fold(0, |all, (_, bit)| all | bit),
-            left_trigger: f32::from(pad.bLeftTrigger) / 255.0,
-            right_trigger: f32::from(pad.bRightTrigger) / 255.0,
-            left_x: stick(pad.sThumbLX),
-            left_y: stick(pad.sThumbLY),
-            right_x: stick(pad.sThumbRX),
-            right_y: stick(pad.sThumbRY),
+            left_trigger,
+            right_trigger,
+            left_x,
+            left_y,
+            right_x,
+            right_y,
         }
     }
 
@@ -1284,9 +1289,7 @@ mod host {
             // to the pad (the title's start screen) saw nothing.
             if slot == 0 {
                 for vk in scripted() {
-                    if let Some(&(_, button)) = super::FALLBACK_BUTTONS.iter().find(|(key, _)| *key == vk) {
-                        pad.buttons |= button;
-                    }
+                    pad.buttons |= super::keymap::keymap().keyboard.buttons_for(vk);
                 }
             }
             Some(pad)
@@ -1330,21 +1333,12 @@ mod host {
         }
     }
 
-    /// A scripted key's virtual key: a letter, a digit, or `Enter`, `Esc`,
-    /// `Tab`, `Back`, `Up`, `Down`, `Left`, `Right`.
+    /// A scripted key's virtual key: a letter, a digit, `F1` to `F24`, or one
+    /// of the names `victory-input.toml` accepts (`Enter`, `Esc`, `Tab`,
+    /// `Back`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`,
+    /// `PageDown`, `Insert`, `Delete`).
     fn key_code(name: &str) -> Option<u8> {
-        Some(match name.trim() {
-            "Enter" => 0x0D,
-            "Esc" => 0x1B,
-            "Tab" => 0x09,
-            "Back" => 0x08,
-            "Up" => 0x26,
-            "Down" => 0x28,
-            "Left" => 0x25,
-            "Right" => 0x27,
-            k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric() => k.as_bytes()[0].to_ascii_uppercase(),
-            _ => return None,
-        })
+        super::keymap::parse_key(name).ok().flatten()
     }
 
     /// Debugging aid: `VICTORY_KEYS=<seconds>:<key>,...` holds each key for

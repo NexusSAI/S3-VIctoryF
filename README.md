@@ -46,6 +46,15 @@ NVIDIA 2060 TESTED : 5 FPS ingame, 30 FPS cutscene (ancien repère ; objectif ac
 - **Switches volontairement exclus** (mesurés ou jugés non sûrs) : petites valeurs de `VICTORY_PIPELINE_WAIT_MS`, `VICTORY_SKIP_PIPELINES`, `VICTORY_COPY_MODE=plain|none`, `VICTORY_RELAY=1`, `VICTORY_LAND=0`, `VICTORY_CARD_ROOM_FOR_BUFFERS=0`, `VICTORY_EXACT_BACK=0`, `VICTORY_WC_BAR=1`, `VICTORY_SEND_CHANGED=1`, `VICTORY_LATE_WAIT_LISTS<256`, `VICTORY_PORT_CONSTANTS=1`, `VICTORY_SHADER_LOOP_LIMIT`.
 - **Image model** : candidat A `im.exe.109628688.bin` (SHA-256 `4afc9e2ab98fd809f10531ec9aa201d2fdbfa5c5077fb1454fa7e6b9648f72cc`) conservé actif ; le parseur accepte aussi le candidat B `im.exe.109643312.bin` (SHA-256 `af932a33b72753cf0a2c2a8a37e1876439ab021957d83797bac6b04f22a435cc`). Pour un A/B contrôlé, forcer `$env:VICTORY_CACHE_DIR = 'C:\Users\jerem\AppData\Local\victory\cache'` car `victory.toml` pointe sinon vers `E:\victory-data\cache`.
 
+### Touches et manettes (`victory-input.toml`)
+
+- Nouveau fichier `victory-input.toml` (racine du dépôt), lu une fois au démarrage. `VICTORY_INPUT_CONFIG=<chemin>` en choisit un autre ; fichier absent = défauts WASD intégrés, fichier illisible = défauts + avertissement.
+- `preset = "wasd"` (anglais) ou `preset = "azerty"` (ZQSD : `Z` haut, `Q` gauche, `S` bas, `D` droite). Le préréglage AZERTY déplace aussi l'épaule gauche sur `A` et la gâchette gauche sur `W`, puisque `Z` et `Q` servent au déplacement.
+- Table `[keyboard.buttons]` : les quatorze boutons du pad simulé (`menu`, `view`, `a`, `b`, `x`, `y`, `up`, `down`, `left`, `right`, `left_shoulder`, `right_shoulder`, `left_stick`, `right_stick`).
+- Tables `[keyboard.triggers]` (`left`, `right`) et `[keyboard.sticks]` (huit directions) : gâchettes et axes du pad simulé. `"none"` désactive une action ; une touche peut être liée à plusieurs actions.
+- `[gamepad.buttons]` : correspondance **bouton XInput hôte → bouton du titre** (identité par défaut, `"none"` pour neutraliser). `[gamepad]` ajoute `swap_sticks`, `swap_triggers` et les quatre inversions d'axe.
+- Les noms de touches acceptés sont ceux de `VICTORY_KEYS` : lettre/chiffre, `F1`–`F24`, `Enter`, `Esc`, `Tab`, `Back`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`.
+
 ### Tests exécutés
 
 - `cargo.exe build --locked --profile diag -p victory --features diagnostics` : OK après toutes les modifications.
