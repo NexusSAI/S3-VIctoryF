@@ -70,7 +70,11 @@ $settings = @{
     VICTORY_WC_NO_BACK              = '1'
     VICTORY_WC_NO_BACK_MIN_KB       = '1024'
     VICTORY_SOFT_VIEWS              = 'copies'
-    VICTORY_TEXTURE_POOL            = '1'
+    # Measured 2026-12-04: 4992 MB of texture blocks left the card at
+    # 7049 MB / 5187 MB budget, so slEvaluateFeature failed every frame and
+    # gameplay ran at ~3.9 fps / 265 ms. With the pool off the card sits at
+    # 4868 MB, DLSS upscales every frame and gameplay runs at ~9.6 fps / 111 ms.
+    VICTORY_TEXTURE_POOL            = '0'
     VICTORY_RIPE_BLOCKS             = '0'
     VICTORY_TEXTURE_NO_WAIT         = '1'
     VICTORY_TEXTURE_CATCHUP         = '0'
