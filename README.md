@@ -125,6 +125,19 @@ Médianes des frames chargées (`draws >= 1000`) ; scènes comparables mais pas 
 - Verdict révisé : `VICTORY_TEXTURE_POOL=0` **seul n'est pas une configuration finale** : il supprime la réserve de 5 GB au prix d'une dérive VRAM qui recasse DLSS après ~8 min, et d'un backlog de textures qui rend des surfaces noires. La décision du commit `6c8ccb5` reste provisoire tant que ces deux points ne sont pas traités.
 - Pistes à mesurer isolément : (a) activer le rattrapage (`VICTORY_TEXTURE_CATCHUP=1`, déjà codé, triplent le budget de la passe tant que le backlog dépasse `1024` slots) pour les textures noires ; (b) retrouver ~100–150 MB de marge VRAM avant de conclure sur la stabilité de DLSS. Ne pas empiler les deux sans logs séparés.
 
+##### Suite : run `12-15-44`, rattrapage activé (2026-12-04)
+
+- `VICTORY_TEXTURE_CATCHUP=1` avec `VICTORY_TEXTURE_POOL=0` : `32` relevés de jeu réel, **`8,5 fps / 119,5 ms`** médians (p25 `8,2`, p75 `9,0`, `5999` draws médians ; dernier `7,9 / 126,4`).
+- VRAM : maximum **`4890 MB`**, dernier `4831 MB` pour un budget de `5187 MB`. DLSS **`1.00` upscaling, `0.00` échec** sur tout le run, `0` avertissement `out of VRAM`, `0` erreur, `0` `device removed`, fin propre (`title suspended`).
+- File de textures : `0` slot dû pendant l'essentiel du run ; en fin de run `61–231` dus, service à **`0,7–0,8` frame** après leur dû (contre `124,2` frames sur `11-47-52`). `waited for flights` : **`11,4 ms`**.
+- Réserve : le run ne dure qu'environ **6 min**, alors que la chute DLSS de `11-47-52` était apparue vers **8–10 min**. La stabilité longue n'est donc pas encore prouvée ; la configuration reste provisoire jusqu'à un run de 15–20 min.
+- Décision : `VICTORY_TEXTURE_CATCHUP=1` devient le défaut de `scripts/play-minivi.ps1` et de la sous-commande `play` (`apps/victory/src/play.rs`), avec `VICTORY_TEXTURE_POOL=0`.
+
+##### Correctifs de diagnostics (2026-12-04)
+
+- `POOL: the card reads a pooled texture's first level past the end of the piece it was placed in` : les faux positifs venaient d'un cache de blocs keyé par l'adresse du heap. Un heap libéré laisse son adresse au suivant, qui héritait du `block` de l'ancien. Le cache est désormais keyé par l'id du book (`book::id_of`), jamais réutilisé et purgé à la libération ; `book::block` est appelé avant `where_the_card_reads`.
+- `… MB declared written in write-combined memory left on the card` : le compteur `WC_LEFT` mesure un **volume de déclarations**, pas de la mémoire occupée. Une même plage déclarée par plusieurs listes, ou par plusieurs draws d'une liste, compte à chaque fois ; il peut donc afficher ~`143 GB/frame` alors que la carte ne détient que les quelques buffers concernés. La ligne et le commentaire du compteur le disent maintenant explicitement.
+
 #### Série 11h14 : `VICTORY_PLACED_ORDER=1` seul (2026-12-02)
 
 - Le log `victory-minivi-2026-12-02-11-14-05-13084.log` contient `8 min` de chargement (`draws=11`, `30.3 fps` sans scène, `card_steps=0`) puis `~2,5 min` de jeu réel (`10:22–10:25`, `~4 560` draws/frame). Seule cette dernière fenêtre compte.

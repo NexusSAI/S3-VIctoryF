@@ -9692,7 +9692,8 @@ impl Meter {
                 tracing::info!(
                     "our passes over copies in the card's memory per frame: {passes:.0} hash passes over {pieces:.0} pieces after \
                      ranges were sent up (VICTORY_CARD_REHASH_RUNS=1 joins them: now {}), {compares:.0} compare passes; \
-                     {wc_left:.1} MB declared written in write-combined memory left on the card (VICTORY_WC_NO_BACK)",
+                     {wc_left:.1} MB per frame of shader-declared writes left on the card (VICTORY_WC_NO_BACK; \
+                     a range declared by several lists counts each time, so this is a volume, not memory held)",
                     if rehash_runs() { "on" } else { "off" }
                 );
             }

@@ -371,6 +371,18 @@ pub(crate) fn block(heap: &ID3D12Heap, resource: &ID3D12Resource, offset: u64, b
     }
 }
 
+/// The book's id for the live object `object`, if it holds one. Ids are
+/// never given twice, unlike an object's address, which the next object of
+/// the same kind gets: a cache keyed by an id cannot read a reused address
+/// as the entry that was there before.
+pub(crate) fn id_of(object: &ID3D12Object) -> Option<u64> {
+    if !on() {
+        return None;
+    }
+    let raw = object.as_raw() as usize;
+    with(|b| b.by_object.get(&raw).copied().filter(|id| b.live.contains_key(id)))
+}
+
 /// Something to say of the object at `raw` if it is in the book.
 pub(crate) fn note(raw: usize, what: impl FnOnce() -> String) {
     if !on() {

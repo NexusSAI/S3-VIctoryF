@@ -489,16 +489,22 @@ fn small_placement() -> bool {
 /// lie past its piece's start, never before it); a texture whose first level
 /// the card would read from past its piece's end is said loudly. (Ported
 /// from Belobug/VIctory-Belobug-AMD c278f0d.)
+///
+/// Keyed by the book's id for the heap, not its address: a released heap's
+/// address is given to the next heap, and a cache keyed by it read the new
+/// block as the old one, which reported levels past pieces that were fine.
 #[cfg(feature = "diagnostics")]
 fn where_the_card_reads(heap: &ID3D12Heap, texture: &ID3D12Resource, piece: Piece) {
-    static BLOCKS: Mutex<Vec<(usize, u64)>> = Mutex::new(Vec::new());
+    static BLOCKS: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
     static SAID: AtomicU64 = AtomicU64::new(0);
+    let Ok(object) = heap.cast::<ID3D12Object>() else { return };
+    // The book records the heap in `block`, called before this.
+    let Some(id) = crate::book::id_of(&object) else { return };
     let Some(base) = crate::book::address(texture) else { return };
     let Some(seen) = base.checked_sub(piece.start) else { return };
-    let raw = heap.as_raw() as usize;
     let block = {
         let mut blocks = BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
-        match blocks.iter_mut().find(|b| b.0 == raw) {
+        match blocks.iter_mut().find(|b| b.0 == id) {
             Some(b) => {
                 b.1 = b.1.min(seen);
                 b.1
@@ -507,7 +513,7 @@ fn where_the_card_reads(heap: &ID3D12Heap, texture: &ID3D12Resource, piece: Piec
                 if blocks.len() >= 4096 {
                     blocks.remove(0);
                 }
-                blocks.push((raw, seen));
+                blocks.push((id, seen));
                 seen
             }
         }
@@ -699,8 +705,10 @@ pub(crate) unsafe fn texture(
             #[cfg(feature = "diagnostics")]
             {
                 crate::book::made(&made, || "a texture in a block".into());
-                where_the_card_reads(&heap, &made, piece);
+                // The block first: `where_the_card_reads` keys its cache on
+                // the book's id for the heap, which `block` records.
                 crate::book::block(&heap, &made, piece.start, BLOCK);
+                where_the_card_reads(&heap, &made, piece);
                 crate::book::note(made.as_raw() as usize, || {
                     let block = lock(&TEXTURES).blocks.get(piece.block).and_then(Option::as_ref).map(|b| (b.made, b.since));
                     let (submission, since) = block.unwrap_or_default();

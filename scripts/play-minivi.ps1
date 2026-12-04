@@ -77,7 +77,11 @@ $settings = @{
     VICTORY_TEXTURE_POOL            = '0'
     VICTORY_RIPE_BLOCKS             = '0'
     VICTORY_TEXTURE_NO_WAIT         = '1'
-    VICTORY_TEXTURE_CATCHUP         = '0'
+    # Measured 2026-12-04: with the pool off and catch-up off, 5895 texture
+    # slots stayed due (first look 124 frames late) and VRAM crept to 5229 MB,
+    # which made DLSS fail. With catch-up on, 61 slots are due, first look is
+    # 0.8 frames late and VRAM stays near 4831 MB with DLSS upscaling every frame.
+    VICTORY_TEXTURE_CATCHUP         = '1'
     VICTORY_TEXTURE_STAGE_MS        = '16'
     VICTORY_PRELUDE_UPLOADS         = '1'
     VICTORY_SHOW_NEW_LATER          = '1'

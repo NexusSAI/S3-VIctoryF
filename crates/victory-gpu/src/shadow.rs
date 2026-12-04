@@ -2201,6 +2201,9 @@ fn wc_no_back_min() -> u64 {
 
 /// Bytes shaders were declared to write in write-combined copies and that
 /// were left on the card ([`wc_no_back`]), since the last frame-rate line.
+/// A volume, not memory held: a range declared by many lists (or the same
+/// list's draws) counts once per declaration, so the line can name far more
+/// than the buffers' bytes while the card holds only those buffers.
 pub(crate) static WC_LEFT: AtomicU64 = AtomicU64::new(0);
 
 /// Whether a title buffer in write-combined memory gets one copy, in card

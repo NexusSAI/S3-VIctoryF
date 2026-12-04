@@ -75,10 +75,16 @@ const SETTINGS: &[(&str, &str)] = &[
     // The title's page-mapping copies kept without Windows views
     ("VICTORY_SOFT_VIEWS", "copies"),
     // Textures
-    ("VICTORY_TEXTURE_POOL", "1"),
+    // Measured 2026-12-04: pooled blocks reached 4992 MB and pushed the card
+    // to 7049 MB / 5187 MB, so slEvaluateFeature failed every frame. Without
+    // the pool the card stays under budget and DLSS upscales every frame.
+    ("VICTORY_TEXTURE_POOL", "0"),
     ("VICTORY_RIPE_BLOCKS", "0"),
     ("VICTORY_TEXTURE_NO_WAIT", "1"),
-    ("VICTORY_TEXTURE_CATCHUP", "0"),
+    // Without catch-up a 5895-slot backlog left textures 124 frames late and
+    // VRAM crept past the budget; catch-up clears it and first looks land
+    // within a frame.
+    ("VICTORY_TEXTURE_CATCHUP", "1"),
     ("VICTORY_TEXTURE_STAGE_MS", "16"),
     ("VICTORY_LEVELS_ON_DEMAND", "0"),
     ("VICTORY_PRELUDE_UPLOADS", "1"),
